@@ -1,0 +1,378 @@
+<!DOCTYPE html>  
+<html lang="en">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1.0">  
+<title>Dino</title>  
+  
+<style>  
+*{margin:0;padding:0;box-sizing:border-box;user-select:none}  
+body{  
+background:linear-gradient(145deg,#2b2b2b,#1f1f1f);  
+display:flex;justify-content:center;align-items:center;  
+min-height:100vh;font-family:Courier New, monospace;  
+}  
+.wrap{  
+background:#f7f7f7;border-radius:18px;  
+padding:14px;width:95%;max-width:900px;  
+box-shadow:0 20px 30px rgba(0,0,0,.6);  
+}  
+canvas{  
+width:100%;height:auto;border-radius:12px;  
+background:#efefef;  
+box-shadow:inset 0 0 0 2px #c0c0c0,inset 0 0 15px #b0b0b0;  
+}  
+.info{  
+display:flex;justify-content:space-between;  
+margin-top:10px;flex-wrap:wrap;gap:8px;  
+}  
+.box{background:#ddd;padding:6px 14px;border-radius:30px;font-weight:bold}  
+.hint{  
+margin-top:8px;text-align:center;  
+background:#d0d0d0;padding:6px;border-radius:30px;  
+font-size:.95rem;  
+}  
+</style>  
+</head>  
+  
+<body>  
+<div class="wrap">  
+<canvas id="cv" width="800" height="300"></canvas>  
+  
+<div class="info">  
+<div class="box">🏆 <span id="score">0</span></div>  
+<div class="box">⭐ <span id="high">0</span></div>  
+</div>  
+  
+<div class="hint">Press Space to start</div>  
+</div>  
+  
+<script>  
+(function(){  
+  
+const canvas=cv;  
+const ctx=canvas.getContext("2d");  
+  
+function resize(){  
+let w=canvas.parentElement.clientWidth;  
+canvas.style.height=(300*(w/800))+"px";  
+}  
+addEventListener("resize",resize); resize();  
+  
+let highScore=Number(localStorage.getItem("dinoHighScore"))||0;  
+high.textContent=highScore;  
+  
+const GROUND=255;  
+const DINO_X=70;  
+  
+let dinoY,jumpV,jumping,dead,started;  
+let scoreVal,speed,spawnGap,spawnTick;  
+let legPhase=0;  
+let dark=false;  
+  
+let holdJump=false;  
+let airLock=false;  
+let groundLock=false;  
+  
+let obstacles=[];  
+let flyers=[];  
+let clouds=[];  
+let rocks=[];  
+  
+function reset(){  
+dinoY=GROUND-44;  
+jumpV=0;  
+jumping=false;  
+dead=false;  
+started=false;  
+scoreVal=0;  
+speed=6;  
+spawnGap=95;  
+spawnTick=0;  
+legPhase=0;  
+dark=false;  
+holdJump=false;  
+airLock=false;  
+groundLock=false;  
+  
+obstacles=[];  
+flyers=[];  
+clouds=[];  
+rocks=[];  
+  
+for(let i=0;i<5;i++){  
+clouds.push({x:Math.random()*800,y:30+Math.random()*80,s:.6+Math.random()*.7});  
+}  
+for(let i=0;i<18;i++){  
+rocks.push({x:Math.random()*800,y:GROUND+Math.random()*8,w:2+Math.random()*4});  
+}  
+}  
+  
+function spawnGround(){  
+if(airLock) return;  
+if(spawnTick<spawnGap) return;  
+if(obstacles.length && obstacles.at(-1).x>620) return;  
+  
+groundLock=true;  
+let count=1+Math.floor(Math.random()*3);  
+for(let i=0;i<count;i++){  
+obstacles.push({x:800+i*22,w:16,h:30+Math.random()*14});  
+}  
+spawnTick=0;  
+setTimeout(()=>groundLock=false,880);  
+}  
+  
+function spawnFlyer(){  
+if(scoreVal < 220) return;  
+if(groundLock) return;  
+if(flyers.length) return;  
+  
+if(obstacles.length){  
+let last = obstacles[obstacles.length-1];  
+if(last.x > 420) return;  
+}  
+  
+if(Math.random() < 0.016){  
+  
+let count = 2 + Math.floor(Math.random()*2);  
+let startX = 820;  
+let gap = 0;  
+  
+const laneHeights = [  
+    GROUND - 68,  
+    GROUND - 42,  
+    GROUND - 16  
+];  
+  
+for(let i=0;i<count;i++){  
+gap += 335 + Math.random()*140;  
+let yPos = laneHeights[Math.floor(Math.random()*laneHeights.length)];  
+  
+flyers.push({  
+x: startX + gap,  
+y: yPos,  
+wing: 0  
+});  
+}  
+  
+airLock = true;  
+}  
+}  
+  
+function update(){  
+if(!started) return;  
+if(dead) return;  
+  
+if(scoreVal >= 500){  
+let phase = Math.floor((scoreVal-500)/200);  
+dark = phase % 2 === 0;  
+}  
+  
+if(holdJump && !jumping) jump();  
+  
+if(jumping){  
+dinoY+=jumpV;  
+jumpV+=.6;  
+if(dinoY>=GROUND-44){  
+dinoY=GROUND-44;  
+jumping=false;  
+}  
+}  
+  
+if(!jumping) legPhase+=0.3;  
+  
+for(let i=obstacles.length-1;i>=0;i--){  
+let o=obstacles[i];  
+o.x-=speed;  
+if(o.x+o.w<0) obstacles.splice(i,1);  
+  
+if(DINO_X+10 < o.x+o.w-4 &&  
+   DINO_X+34 > o.x+4 &&  
+   dinoY+8 < GROUND &&  
+   dinoY+40 > GROUND-o.h){  
+dead=true;  
+}  
+}  
+  
+for(let i=flyers.length-1;i>=0;i--){  
+let f=flyers[i];  
+f.x-=speed;  
+f.wing+=0.35;  
+  
+if(f.x<-60){  
+flyers.splice(i,1);  
+if(!flyers.length) airLock=false;  
+}  
+  
+if(DINO_X+8 < f.x+36 &&  
+   DINO_X+36 > f.x &&  
+   dinoY < f.y+22 &&  
+   dinoY+40 > f.y){  
+dead=true;  
+}  
+}  
+  
+for(let r of rocks){  
+r.x-=speed;  
+if(r.x<-10){  
+r.x=810;  
+r.y=GROUND+Math.random()*8;  
+}  
+}  
+  
+for(let c of clouds){  
+c.x-=speed*.25*c.s;  
+if(c.x<-80) c.x=820;  
+}  
+  
+spawnTick++;  
+spawnFlyer();  
+spawnGround();  
+  
+scoreVal+=.15;  
+speed+=0.001;  
+speed=Math.min(speed,13);  
+spawnGap=Math.max(34,95-Math.floor(scoreVal/35));  
+  
+let s=Math.floor(scoreVal);  
+score.textContent=s;  
+if(s>highScore){  
+highScore=s;  
+localStorage.setItem("dinoHighScore",s);  
+high.textContent=s;  
+}  
+}  
+  
+function dcol(a,b){ return dark?b:a; }  
+  
+function drawRestartIcon(x,y,size){  
+ctx.strokeStyle=dcol("#333","#eee");  
+ctx.lineWidth=4;  
+ctx.lineCap="round";  
+  
+ctx.beginPath();  
+ctx.arc(x,y,size,0.3*Math.PI,1.8*Math.PI);  
+ctx.stroke();  
+  
+let angle=0.3*Math.PI;  
+let px=x+Math.cos(angle)*size;  
+let py=y+Math.sin(angle)*size;  
+  
+ctx.beginPath();  
+ctx.moveTo(px,py);  
+ctx.lineTo(px-8,py-4);  
+ctx.moveTo(px,py);  
+ctx.lineTo(px-2,py-10);  
+ctx.stroke();  
+}  
+  
+function drawDino(x,y){  
+ctx.fillStyle=dcol("#444","#e8e8e8");  
+ctx.fillRect(x+6,y+10,24,24);  
+ctx.fillRect(x+22,y+2,14,12);  
+ctx.fillRect(x+30,y,14,12);  
+ctx.fillRect(x+40,y+6,6,4);  
+ctx.fillStyle=dcol("#fff","#000");  
+ctx.fillRect(x+34,y+3,3,3);  
+ctx.fillStyle=dcol("#000","#fff");  
+ctx.fillRect(x+35,y+4,1,1);  
+ctx.fillStyle=dcol("#444","#e8e8e8");  
+ctx.fillRect(x+18,y+18,6,4);  
+let up=Math.sin(legPhase)>0;  
+ctx.fillRect(x+10,y+34,6, up?4:8);  
+ctx.fillRect(x+22,y+34,6, up?8:4);  
+ctx.fillRect(x,y+20,10,6);  
+}  
+  
+function drawCactus(o){  
+ctx.fillStyle=dcol("#444","#e8e8e8");  
+let y=GROUND-o.h;  
+ctx.fillRect(o.x,y,o.w,o.h);  
+ctx.fillRect(o.x-5,y+12,5,10);  
+ctx.fillRect(o.x+o.w,y+18,5,12);  
+}  
+  
+function drawBird(f){  
+ctx.fillStyle=dcol("#444","#e8e8e8");  
+ctx.fillRect(f.x,f.y,22,8);  
+ctx.fillRect(f.x+18,f.y-2,6,6);  
+ctx.fillRect(f.x+24,f.y+1,4,2);  
+let up=Math.sin(f.wing)>0;  
+ctx.fillRect(f.x+4,f.y+(up?-12:8),20,4);  
+}  
+  
+function drawCloud(c){  
+ctx.fillStyle=dcol("#dcdcdc","#555");  
+ctx.fillRect(c.x,c.y,32*c.s,12*c.s);  
+ctx.fillRect(c.x+12*c.s,c.y-6*c.s,26*c.s,12*c.s);  
+ctx.fillRect(c.x+24*c.s,c.y,28*c.s,12*c.s);  
+}  
+  
+function draw(){  
+ctx.fillStyle=dcol("#efefef","#111");  
+ctx.fillRect(0,0,800,300);  
+for(let c of clouds) drawCloud(c);  
+ctx.fillStyle=dcol("#b7b7b7","#777");  
+ctx.fillRect(0,GROUND,800,6);  
+ctx.fillStyle=dcol("#9a9a9a","#555");  
+ctx.fillRect(0,GROUND+6,800,4);  
+ctx.fillStyle=dcol("#8a8a8a","#999");  
+for(let r of rocks){ ctx.fillRect(r.x,r.y,r.w,2); }  
+for(let o of obstacles) drawCactus(o);  
+for(let f of flyers) drawBird(f);  
+drawDino(DINO_X,dinoY);  
+  
+if(dead){  
+ctx.font="bold 26px monospace";  
+ctx.fillStyle=dcol("#333","#eee");  
+ctx.textAlign="center";  
+ctx.fillText("GAME OVER",400,130);  
+drawRestartIcon(400,165,18);  
+}  
+}  
+  
+function loop(){  
+update();  
+draw();  
+requestAnimationFrame(loop);  
+}  
+  
+function jump(){  
+if(!jumping && !dead){  
+jumping=true;  
+jumpV=-12;  
+}  
+}  
+  
+addEventListener("keydown",e=>{  
+if(e.code==="Space"||e.code==="ArrowUp"){  
+e.preventDefault();  
+if(!started){ started=true; return; }  
+if(dead){ reset(); started=true; return; }  
+jump();  
+}  
+});  
+  
+canvas.addEventListener("touchstart",()=>{  
+if(!started){ started=true; return; }  
+if(dead){ reset(); started=true; return; }  
+holdJump=true; jump();  
+});  
+canvas.addEventListener("touchend",()=> holdJump=false);  
+canvas.addEventListener("touchcancel",()=> holdJump=false);  
+  
+canvas.addEventListener("mousedown",()=>{  
+if(!started){ started=true; return; }  
+if(dead){ reset(); started=true; return; }  
+holdJump=true; jump();  
+});  
+canvas.addEventListener("mouseup",()=> holdJump=false);  
+  
+reset();  
+loop();  
+  
+})();  
+</script>  
+  
+</body>  
+</html>
